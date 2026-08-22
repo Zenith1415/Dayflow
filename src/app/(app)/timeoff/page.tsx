@@ -1,19 +1,224 @@
-"use client"
-import { useState,useEffect } from "react"
-export default function TimeoffPage(){
-const [type,setType]=useState("VACATION")
-const [start,setStart]=useState("")
-const [end,setEnd]=useState("")
-const [desc,setDesc]=useState("")
-const [msg,setMsg]=useState("")
-const [list,setList]=useState<any[]>([])
-useEffect(()=>{
-  fetch("/api/timeoff").then(r=>r.json()).then(d=>setList(d))
-},[])
-async function submit(){
-setMsg("Submitting...")
-const res=await fetch("/api/timeoff",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,startDate:start,endDate:end,description:desc})})
-if(res.ok){setMsg("Submitted!");setStart("");setEnd("");setDesc("")}else{setMsg("Error "+await res.text())}
+import { requireSession } from "@/lib/auth/guards";
+import { db } from "@/lib/db";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { labelForStatus, labelForType } from "@/lib/domain/leave";
+import type { LeaveType } from "@/lib/types";
+import { RequestDialog } from "./RequestDialog";
+import { ApprovalButtons } from "./ApprovalButtons";
+import { YearCalendar } from "./YearCalendar";
+
+const TYPE_ORDER: LeaveType[] = ["PAID", "SICK", "UNPAID"];
+
+function fmt(d: Date) {
+  return d.toISOString().slice(0, 10);
 }
-return(<div className="p-8 max-w-xl space-y-4"><h1 className="text-2xl font-bold">Time Off Request</h1><select value={type} onChange={e=>setType(e.target.value)} className="border p-2 w-full rounded"><option>VACATION</option><option>SICK</option><option>PERSONAL</option></select><input type="date" value={start} onChange={e=>setStart(e.target.value)} className="border p-2 w-full rounded"/><input type="date" value={end} onChange={e=>setEnd(e.target.value)} className="border p-2 w-full rounded"/><textarea value={desc} onChange={e=>setDesc(e.target.value)} placeholder="Reason" className="border p-2 w-full rounded"/><button onClick={submit} className="bg-black text-white px-4 py-2 rounded w-full">Request Time Off</button>{msg&&<p>{msg}</p>}</div>)
+
+function statusVariant(status: "PENDING" | "APPROVED" | "REJECTED") {
+  if (status === "APPROVED") return "default" as const;
+  if (status === "REJECTED") return "destructive" as const;
+  return "secondary" as const;
+}
+
+export default async function TimeOffPage() {
+  const session = await requireSession();
+  const isAdmin = session.role === "ADMIN";
+  const year = new Date().getUTCFullYear();
+
+  const [companyEmployees, holidays] = await Promise.all([
+    db.employee.findMany({
+      where: { companyId: session.companyId },
+      select: { id: true, firstName: true, lastName: true },
+      orderBy: { firstName: "asc" },
+    }),
+    db.publicHoliday.findMany({
+      where: { companyId: session.companyId },
+      orderBy: { date: "asc" },
+    }),
+  ]);
+
+  // Employees see only their own balances and history.
+  const allocations = session.employeeId
+    ? await db.leaveAllocation.findMany({
+        where: { employeeId: session.employeeId, year },
+      })
+    : [];
+
+  const myRequests = session.employeeId
+    ? await db.leaveRequest.findMany({
+        where: { employeeId: session.employeeId },
+        orderBy: { startDate: "asc" },
+      })
+    : [];
+
+  const pendingQueue = isAdmin
+    ? await db.leaveRequest.findMany({
+        where: {
+          status: "PENDING",
+          employee: { companyId: session.companyId },
+        },
+        include: { employee: { select: { firstName: true, lastName: true } } },
+        orderBy: { startDate: "asc" },
+      })
+    : [];
+
+  const allocationByType = new Map(allocations.map((a) => [a.type, a]));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Time Off</h1>
+        <RequestDialog
+          isAdmin={isAdmin}
+          employees={companyEmployees.map((e) => ({
+            id: e.id,
+            name: `${e.firstName} ${e.lastName}`,
+          }))}
+        />
+      </div>
+
+      {session.employeeId && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {TYPE_ORDER.map((type) => {
+            const alloc = allocationByType.get(type);
+            const allocated = Number(alloc?.allocatedDays ?? 0);
+            const used = Number(alloc?.usedDays ?? 0);
+            const available = allocated - used;
+            return (
+              <Card key={type}>
+                <CardContent className="py-5">
+                  <p className="text-sm text-muted-foreground">{labelForType(type)}</p>
+                  <p className="mt-1 text-3xl font-semibold">
+                    {type === "UNPAID" ? "∞" : String(available).padStart(2, "0")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {type === "UNPAID"
+                      ? "No balance required"
+                      : `Days Available · ${used} used of ${allocated}`}
+                  </p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {isAdmin && (
+        <Card>
+          <CardHeader>
+            <CardTitle>To Approve</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {pendingQueue.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nothing waiting for approval.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Start</TableHead>
+                    <TableHead>End</TableHead>
+                    <TableHead>Days</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pendingQueue.map((req) => (
+                    <TableRow key={req.id}>
+                      <TableCell className="font-medium">
+                        {req.employee.firstName} {req.employee.lastName}
+                      </TableCell>
+                      <TableCell>{fmt(req.startDate)}</TableCell>
+                      <TableCell>{fmt(req.endDate)}</TableCell>
+                      <TableCell>{String(req.days)}</TableCell>
+                      <TableCell>{labelForType(req.type)}</TableCell>
+                      <TableCell>
+                        <ApprovalButtons requestId={req.id} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {session.employeeId && (
+        <Card>
+          <CardHeader>
+            <CardTitle>My Requests</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {myRequests.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No requests yet.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Start</TableHead>
+                    <TableHead>End</TableHead>
+                    <TableHead>Days</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {myRequests.map((req) => (
+                    <TableRow key={req.id}>
+                      <TableCell>{fmt(req.startDate)}</TableCell>
+                      <TableCell>{fmt(req.endDate)}</TableCell>
+                      <TableCell>{String(req.days)}</TableCell>
+                      <TableCell>{labelForType(req.type)}</TableCell>
+                      <TableCell>
+                        <Badge variant={statusVariant(req.status)}>
+                          {labelForStatus(req.status)}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_240px]">
+        <Card>
+          <CardHeader>
+            <CardTitle>{year} Calendar</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <YearCalendar year={year} requests={myRequests} holidays={holidays} />
+          </CardContent>
+        </Card>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle>Public Holidays</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {holidays.map((h) => (
+              <div key={h.id} className="flex justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">{fmt(h.date)}</span>
+                <span className="text-right font-medium">{h.name}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
 }

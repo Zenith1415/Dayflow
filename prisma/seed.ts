@@ -43,6 +43,7 @@ async function main() {
   const joiningYear = 2026;
 
   async function seedUser(opts: {
+    serialNo: number;
     firstName: string;
     lastName: string;
     role: "ADMIN" | "EMPLOYEE";
@@ -50,7 +51,10 @@ async function main() {
     jobPosition: string;
     department: string;
   }) {
-    const serialNo = (await db.employee.count({ where: { companyId: company.id, joiningYear } })) + 1;
+    // Fixed serials, never a live count: deriving the serial from the current
+    // employee count changes the generated Login ID on every re-run, so the
+    // upsert below would miss and duplicate the whole cast each time.
+    const { serialNo } = opts;
     const loginId = buildLoginId(company.codePrefix, opts.firstName, opts.lastName, joiningYear, serialNo);
     const passwordHash = await bcrypt.hash(opts.password, 10);
 
@@ -84,6 +88,7 @@ async function main() {
   }
 
   const admin = await seedUser({
+    serialNo: 1,
     firstName: "Asha",
     lastName: "Rao",
     role: "ADMIN",
@@ -93,6 +98,7 @@ async function main() {
   });
 
   const john = await seedUser({
+    serialNo: 2,
     firstName: "John",
     lastName: "Doe",
     role: "EMPLOYEE",
@@ -102,6 +108,7 @@ async function main() {
   });
 
   const priya = await seedUser({
+    serialNo: 3,
     firstName: "Priya",
     lastName: "Singh",
     role: "EMPLOYEE",
@@ -111,6 +118,7 @@ async function main() {
   });
 
   const rahul = await seedUser({
+    serialNo: 4,
     firstName: "Rahul",
     lastName: "Mehta",
     role: "EMPLOYEE",
