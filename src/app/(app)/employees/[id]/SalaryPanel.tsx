@@ -152,8 +152,13 @@ export function SalaryEditor({
     setSalaryStructure,
     null
   );
-  // Live preview as HR types, so the components update with the wage.
+  // Every field is controlled. Saving triggers revalidatePath, which re-renders
+  // this component with fresh props - and changing defaultValue on an
+  // already-initialized uncontrolled input is exactly what Base UI warns about.
   const [wage, setWage] = useState(monthlyWage ? String(monthlyWage) : "");
+  const [days, setDays] = useState(String(workingDaysPerWeek));
+  const [breaks, setBreaks] = useState(String(breakHours));
+  const [effective, setEffective] = useState(effectiveFrom);
   const preview = Number(wage);
 
   return (
@@ -190,7 +195,8 @@ export function SalaryEditor({
                 type="number"
                 min="1"
                 max="7"
-                defaultValue={workingDaysPerWeek}
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -202,7 +208,8 @@ export function SalaryEditor({
                 min="0"
                 max="8"
                 step="0.25"
-                defaultValue={breakHours}
+                value={breaks}
+                onChange={(e) => setBreaks(e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -211,7 +218,8 @@ export function SalaryEditor({
                 id="effectiveFrom"
                 name="effectiveFrom"
                 type="date"
-                defaultValue={effectiveFrom}
+                value={effective}
+                onChange={(e) => setEffective(e.target.value)}
               />
             </div>
           </div>
