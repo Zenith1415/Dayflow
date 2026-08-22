@@ -10,12 +10,13 @@ progress tracker.
 
 ```bash
 npm install
-cp .env.example .env   # fill in DATABASE_URL (shared Neon URL from the team) and SESSION_SECRET
+cp .env.example .env   # paste the shared DATABASE_URL + SESSION_SECRET from the team chat
 npx prisma generate
 npm run dev
 ```
 
-Seeded accounts (after `npx prisma db seed`, run once by whoever owns migrations):
+The database is shared, so it is already migrated and seeded - do **not** run migrations
+yourself. Seeded accounts:
 
 | Role | Login ID | Password |
 |---|---|---|
