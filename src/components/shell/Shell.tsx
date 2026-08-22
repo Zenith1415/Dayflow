@@ -53,7 +53,7 @@ export function Shell({
           </nav>
         </div>
         <div className="flex items-center gap-4">
-          {session.role === "EMPLOYEE" && <CheckInWidget />}
+          {session.employeeId && <CheckInWidget />}
           <DropdownMenu>
             <DropdownMenuTrigger className="outline-none">
               <Avatar className="h-8 w-8">
