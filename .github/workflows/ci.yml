@@ -6,23 +6,66 @@ on:
   push:
     branches: [main]
 
+# This repository's Actions policy only permits actions owned by Zenith1415,
+# which excludes GitHub's own actions/checkout and actions/setup-node. So this
+# workflow uses no external actions at all: it clones with the runner's git and
+# uses the Node that is preinstalled on the runner image.
+#
+# If the policy is ever relaxed (Settings -> Actions -> General -> "Allow all
+# actions", or allow `actions/*`), the standard actions/checkout@v4 +
+# actions/setup-node@v4 pair is simpler and adds dependency caching - see
+# CLAUDE.md section 14.
+
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     env:
+      # Nothing in CI talks to a real database: prisma generate only reads the
+      # schema, and the unit tests cover pure domain functions. These exist so
+      # config loading and typecheck have something well-formed to read.
       DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci?schema=public"
       SESSION_SECRET: "ci-only-secret-not-used-for-anything-real"
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the commit under test
+        run: |
+          git init -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      # actions/setup-node would normally do this. Next 16 needs Node >= 20.9,
+      # and the runner's default version is not guaranteed, so fall back to the
+      # newest Node in the image's tool cache rather than failing obscurely
+      # deep inside a build step.
+      - name: Select Node
+        run: |
+          need=20
+          have=$(node --version 2>/dev/null | sed 's/^v\([0-9]*\).*/\1/')
+          if [ -z "$have" ] || [ "$have" -lt "$need" ]; then
+            echo "Default Node is '${have:-none}', need >= $need. Checking tool cache."
+            cache=/opt/hostedtoolcache/node
+            best=$(ls -1 "$cache" 2>/dev/null | sort -V | awk -F. -v n="$need" '$1+0>=n' | tail -1)
+            if [ -z "$best" ]; then
+              echo "::error::No Node >= $need available on this runner."
+              exit 1
+            fi
+            echo "$cache/$best/x64/bin" >> "$GITHUB_PATH"
+          fi
 
-      - run: npm ci
+      - name: Show toolchain
+        run: |
+          echo "node $(node --version)"
+          echo "npm  $(npm --version)"
 
-      - run: npx prisma generate
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
 
       - name: Typecheck
         run: npm run typecheck
