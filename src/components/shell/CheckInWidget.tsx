@@ -112,7 +112,10 @@ export function CheckInWidget() {
           variant={isCheckedIn ? "outline" : "default"}
           onClick={isCheckedIn ? handleCheckOut : handleCheckIn}
           disabled={isPending}
-          className="h-7 text-xs px-2.5 rounded-full"
+          // Always black text: the widget sits on the navy header, where the
+          // outline variant's inherited foreground would otherwise render
+          // near-invisible cream-on-cream against the pill background.
+          className="h-7 rounded-full bg-background px-2.5 text-xs !text-black hover:bg-background/85"
         >
           {isPending ? (
             <Loader2 className="h-3 w-3 animate-spin mr-1" />

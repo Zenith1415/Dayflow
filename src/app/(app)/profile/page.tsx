@@ -1,14 +1,12 @@
 import { redirect } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { requireSession } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { SalaryReadOnly } from "@/app/(app)/employees/[id]/SalaryPanel";
+import { AccountInfoForm, PrivateInfoForm, ResumeForm } from "./ProfileForms";
 
 function initialsFor(name: string) {
   return name
@@ -20,97 +18,10 @@ function initialsFor(name: string) {
     .toUpperCase();
 }
 
-function formatDate(value: Date | string | null | undefined) {
-  if (!value) return "—";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" }).format(date);
-}
-
 function toLines(value: string | string[] | null | undefined) {
   if (!value) return "";
   if (Array.isArray(value)) return value.join(", ");
   return value;
-}
-
-async function updateOwnResume(formData: FormData) {
-  "use server";
-  const session = await requireSession();
-  if (!session.employeeId) redirect("/login");
-
-  const employeeId = session.employeeId;
-  const about = String(formData.get("about") ?? "");
-  const loveAboutJob = String(formData.get("loveAboutJob") ?? "");
-  const hobbies = String(formData.get("hobbies") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  const certifications = String(formData.get("certifications") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  await db.employeeResume.upsert({
-    where: { employeeId },
-    update: {
-      about,
-      loveAboutJob,
-      hobbies,
-      certifications,
-    },
-    create: {
-      employeeId,
-      about,
-      loveAboutJob,
-      hobbies,
-      certifications,
-    },
-  });
-
-  redirect("/profile");
-}
-
-async function updateOwnPrivateInfo(formData: FormData) {
-  "use server";
-  const session = await requireSession();
-  if (!session.employeeId) redirect("/login");
-
-  const employeeId = session.employeeId;
-  const residingAddress = String(formData.get("residingAddress") ?? "");
-
-  await db.employeePrivateInfo.upsert({
-    where: { employeeId },
-    update: {
-      residingAddress: residingAddress || null,
-    },
-    create: {
-      employeeId,
-      residingAddress: residingAddress || null,
-    },
-  });
-
-  redirect("/profile");
-}
-
-async function updateOwnAccountInfo(formData: FormData) {
-  "use server";
-  const session = await requireSession();
-  if (!session.employeeId) redirect("/login");
-
-  const mobile = String(formData.get("mobile") ?? "").trim();
-  const location = String(formData.get("location") ?? "").trim();
-  const avatarBase64 = String(formData.get("avatarBase64") ?? "").trim();
-
-  await db.employee.update({
-    where: { id: session.employeeId },
-    data: {
-      mobile: mobile || null,
-      location: location || null,
-      avatarBase64: avatarBase64 || null,
-    },
-  });
-
-  redirect("/profile");
 }
 
 export default async function ProfilePage() {
@@ -205,29 +116,12 @@ export default async function ProfilePage() {
               <CardDescription>Update your resume details</CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={updateOwnResume} className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-sm font-medium">About</label>
-                    <Textarea name="about" defaultValue={employee.resume?.about ?? ""} placeholder="A brief summary" rows={5} />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-sm font-medium">Love about job</label>
-                    <Textarea name="loveAboutJob" defaultValue={employee.resume?.loveAboutJob ?? ""} placeholder="What do you enjoy about your work?" rows={4} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">Hobbies</label>
-                    <Input name="hobbies" defaultValue={toLines(employee.resume?.hobbies)} placeholder="Reading, hiking, travel" />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-sm font-medium">Certifications</label>
-                    <Input name="certifications" defaultValue={toLines(employee.resume?.certifications)} placeholder="PMP, SHRM, AWS" />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <Button type="submit">Save Resume</Button>
-                </div>
-              </form>
+              <ResumeForm
+                about={employee.resume?.about ?? ""}
+                loveAboutJob={employee.resume?.loveAboutJob ?? ""}
+                hobbies={toLines(employee.resume?.hobbies)}
+                certifications={toLines(employee.resume?.certifications)}
+              />
             </CardContent>
           </Card>
         </TabsContent>
@@ -239,17 +133,9 @@ export default async function ProfilePage() {
               <CardDescription>Update your personal and banking information</CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={updateOwnPrivateInfo} className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-1">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">Residing address</label>
-                    <Input name="residingAddress" defaultValue={employee.privateInfo?.residingAddress ?? ""} />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <Button type="submit">Save Private Info</Button>
-                </div>
-              </form>
+              <PrivateInfoForm
+                residingAddress={employee.privateInfo?.residingAddress ?? ""}
+              />
             </CardContent>
           </Card>
         </TabsContent>
@@ -280,25 +166,11 @@ export default async function ProfilePage() {
                 <span className="text-muted-foreground">Password change required</span>
                 <span className="font-medium">{employee.user.mustChangePassword ? "Yes" : "No"}</span>
               </div>
-              <form action={updateOwnAccountInfo} className="space-y-4 rounded-lg border p-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">Mobile</label>
-                    <Input name="mobile" defaultValue={employee.mobile ?? ""} placeholder="+91 98765 43210" />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">Location</label>
-                    <Input name="location" defaultValue={employee.location ?? ""} placeholder="Bengaluru" />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-sm font-medium">Avatar data URL or image URL</label>
-                    <Input name="avatarBase64" defaultValue={employee.avatarBase64 ?? ""} placeholder="data:image/png;base64,..." />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <Button type="submit">Save Account Info</Button>
-                </div>
-              </form>
+              <AccountInfoForm
+                mobile={employee.mobile ?? ""}
+                location={employee.location ?? ""}
+                avatarBase64={employee.avatarBase64 ?? ""}
+              />
             </CardContent>
           </Card>
         </TabsContent>
