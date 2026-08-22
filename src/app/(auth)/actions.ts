@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, destroySession, getSession } from "@/lib/auth/session";
 import { generateLoginId } from "@/lib/auth/loginId";
+import { credentialWhere } from "@/lib/auth/credentials";
 
 export type ActionState = { error?: string } | null;
 
@@ -89,22 +90,19 @@ export async function logIn(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-   const rawId = formData.get("identifier") || formData.get("email") || formData.get("username");
+  const rawId =
+    formData.get("identifier") || formData.get("email") || formData.get("username");
   const identifier = String(rawId ?? "").trim();
-  const password = String(formData.get("password") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
 
   if (!identifier || !password) {
     return { error: "Login ID/email and password are required." };
   }
 
- const user = await db.user.findFirst({
-  where: {
-    email: identifier.toLowerCase().trim(),
-  },
-  include: {
-    employee: true,
-  },
-});
+  const user = await db.user.findFirst({
+    where: credentialWhere(identifier),
+    include: { employee: true },
+  });
 
   if (!user) return { error: "Invalid credentials." };
 
