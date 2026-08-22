@@ -37,15 +37,15 @@ export function Shell({
 }) {
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex h-14 items-center justify-between border-b px-4">
-        <div className="flex items-center gap-6">
-          <span className="font-semibold">Dayflow</span>
-          <nav className="flex items-center gap-4 text-sm">
+      <header className="flex h-14 items-center justify-between border-b border-primary/20 bg-primary px-5 text-primary-foreground shadow-sm">
+        <div className="flex items-center gap-7">
+          <span className="text-lg font-semibold tracking-tight">Dayflow</span>
+          <nav className="flex items-center gap-1 text-sm">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="text-muted-foreground hover:text-foreground"
+                className="rounded-md px-3 py-1.5 text-primary-foreground/75 transition-colors hover:bg-primary-foreground/10 hover:text-primary-foreground"
               >
                 {link.label}
               </Link>
@@ -56,8 +56,10 @@ export function Shell({
           {session.employeeId && <CheckInWidget />}
           <DropdownMenu>
             <DropdownMenuTrigger className="outline-none">
-              <Avatar className="h-8 w-8">
-                <AvatarFallback>{initialsFor(displayName)}</AvatarFallback>
+              <Avatar className="h-8 w-8 ring-2 ring-primary-foreground/30">
+                <AvatarFallback className="bg-primary-foreground/15 text-primary-foreground">
+                  {initialsFor(displayName)}
+                </AvatarFallback>
               </Avatar>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -78,7 +80,7 @@ export function Shell({
           </DropdownMenu>
         </div>
       </header>
-      <main className="p-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] p-6">{children}</main>
     </div>
   );
 }

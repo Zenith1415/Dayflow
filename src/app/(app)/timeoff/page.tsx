@@ -18,6 +18,34 @@ import { YearCalendar } from "./YearCalendar";
 
 const TYPE_ORDER: LeaveType[] = ["PAID", "SICK", "UNPAID"];
 
+// Cream card, navy for paid leave, amber for sick, muted for unpaid.
+const ALLOCATION_SKIN: Record<LeaveType, Record<string, string>> = {
+  PAID: {
+    border: "border-l-primary",
+    bg: "bg-primary/[0.05]",
+    label: "text-primary",
+    value: "text-primary",
+    chip: "bg-primary/12 text-primary",
+    bar: "bg-primary",
+  },
+  SICK: {
+    border: "border-l-amber-500",
+    bg: "bg-amber-500/[0.07]",
+    label: "text-amber-700 dark:text-amber-500",
+    value: "text-amber-700 dark:text-amber-500",
+    chip: "bg-amber-500/15 text-amber-700 dark:text-amber-500",
+    bar: "bg-amber-500",
+  },
+  UNPAID: {
+    border: "border-l-muted-foreground/40",
+    bg: "bg-muted/40",
+    label: "text-muted-foreground",
+    value: "text-foreground/70",
+    chip: "bg-foreground/8 text-muted-foreground",
+    bar: "bg-muted-foreground",
+  },
+};
+
 function fmt(d: Date) {
   return d.toISOString().slice(0, 10);
 }
@@ -80,7 +108,12 @@ export default async function TimeOffPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Time Off</h1>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-primary">Time Off</h1>
+          <p className="text-sm text-muted-foreground">
+            Balances, requests and the {year} leave calendar
+          </p>
+        </div>
         <RequestDialog
           isAdmin={isAdmin}
           employees={companyEmployees.map((e) => ({
@@ -97,18 +130,35 @@ export default async function TimeOffPage() {
             const allocated = Number(alloc?.allocatedDays ?? 0);
             const used = Number(alloc?.usedDays ?? 0);
             const available = allocated - used;
+            const pct = allocated > 0 ? Math.min(100, (used / allocated) * 100) : 0;
+            const skin = ALLOCATION_SKIN[type];
             return (
-              <Card key={type}>
-                <CardContent className="py-5">
-                  <p className="text-sm text-muted-foreground">{labelForType(type)}</p>
-                  <p className="mt-1 text-3xl font-semibold">
+              <Card key={type} className={`overflow-hidden border-l-4 ${skin.border}`}>
+                <CardContent className={`py-5 ${skin.bg}`}>
+                  <div className="flex items-start justify-between">
+                    <p className={`text-sm font-medium ${skin.label}`}>
+                      {labelForType(type)}
+                    </p>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${skin.chip}`}>
+                      {type === "UNPAID" ? "unlimited" : `${allocated} / yr`}
+                    </span>
+                  </div>
+                  <p className={`mt-2 text-4xl font-semibold tabular-nums ${skin.value}`}>
                     {type === "UNPAID" ? "∞" : String(available).padStart(2, "0")}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {type === "UNPAID"
                       ? "No balance required"
-                      : `Days Available · ${used} used of ${allocated}`}
+                      : `Days available · ${used} used of ${allocated}`}
                   </p>
+                  {type !== "UNPAID" && (
+                    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+                      <div
+                        className={`h-full rounded-full ${skin.bar}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );

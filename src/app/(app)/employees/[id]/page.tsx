@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requireOwnEmployeeOrAdmin, requireSession } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { computeComponents, computeDeductions } from "@/lib/domain/payroll";
+import { SalaryEditor } from "./SalaryPanel";
 
 function initialsFor(name: string) {
   return name
@@ -96,8 +96,6 @@ export default async function EmployeeProfilePage({
   const name = `${employee.firstName} ${employee.lastName}`;
   const managerName = employee.manager ? `${employee.manager.firstName} ${employee.manager.lastName}` : "—";
   const latestSalary = employee.salaryStructures[0] ?? null;
-  const salaryComponents = latestSalary ? computeComponents(asNumber(latestSalary.monthlyWage)) : null;
-  const salaryDeductions = salaryComponents ? computeDeductions(salaryComponents.basic) : null;
 
   return (
     <div className="space-y-6">
@@ -245,58 +243,17 @@ export default async function EmployeeProfilePage({
 
         {canViewSalary ? (
           <TabsContent value="salary-info" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Salary Info</CardTitle>
-                <CardDescription>Computed from the current payroll structure</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-2">
-                {latestSalary ? (
-                  <>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Monthly wage</p>
-                      <p className="mt-1 text-sm font-medium">{formatCurrency(latestSalary.monthlyWage)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Basic</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.basic) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">HRA</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.hra) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Standard</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.standard) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Bonus</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.bonus) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">LTA</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.lta) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Fixed</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? formatCurrency(salaryComponents.fixed) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Employee PF</p>
-                      <p className="mt-1 text-sm font-medium">{salaryDeductions ? formatCurrency(salaryDeductions.pfEmployee) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Professional Tax</p>
-                      <p className="mt-1 text-sm font-medium">{salaryDeductions ? formatCurrency(salaryDeductions.professionalTax) : "—"}</p>
-                    </div>
-                  </>
-                ) : (
-                  <div className="md:col-span-2">
-                    <p className="text-sm text-muted-foreground">No salary record available.</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <SalaryEditor
+              employeeId={employee.id}
+              monthlyWage={latestSalary ? asNumber(latestSalary.monthlyWage) : null}
+              workingDaysPerWeek={latestSalary?.workingDaysPerWeek ?? 5}
+              breakHours={latestSalary ? asNumber(latestSalary.breakHours) : 1}
+              effectiveFrom={
+                latestSalary
+                  ? latestSalary.effectiveFrom.toISOString().slice(0, 10)
+                  : new Date().toISOString().slice(0, 10)
+              }
+            />
           </TabsContent>
         ) : null}
 

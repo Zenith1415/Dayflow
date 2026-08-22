@@ -1,4 +1,4 @@
-import { eachLeaveDay } from "@/lib/domain/leave";
+import { normalizeDate } from "@/lib/domain/attendance";
 
 type Status = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -28,16 +28,24 @@ export function YearCalendar({
   requests: CalendarRequest[];
   holidays: Array<{ date: Date; name: string }>;
 }) {
-  // Later statuses win so an approved day never renders as merely pending.
+  // Colour EVERY calendar day the request spans, weekends and holidays
+  // included - the request covers that stretch of the calendar even though
+  // only working days are charged against the balance. Later statuses win so
+  // an approved day never renders as merely pending.
   const dayStatus = new Map<string, Status>();
   const rank: Record<Status, number> = { REJECTED: 0, PENDING: 1, APPROVED: 2 };
   for (const req of requests) {
-    for (const day of eachLeaveDay(req.startDate, req.endDate, holidays)) {
-      const k = key(day);
+    const from = normalizeDate(req.startDate);
+    const to = normalizeDate(req.endDate);
+    if (to.getTime() < from.getTime()) continue;
+    const cursor = new Date(from.getTime());
+    while (cursor.getTime() <= to.getTime()) {
+      const k = key(cursor);
       const current = dayStatus.get(k);
       if (!current || rank[req.status] > rank[current]) {
         dayStatus.set(k, req.status);
       }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
   }
 
@@ -48,7 +56,7 @@ export function YearCalendar({
       <div className="flex flex-wrap items-center gap-4 text-xs">
         <Legend className="bg-emerald-500" label="Validated" />
         <Legend className="bg-amber-400" label="To Approve" />
-        <Legend className="bg-transparent line-through text-muted-foreground border border-border" label="Refused" />
+        <Legend className="bg-rose-500" label="Refused" />
         <Legend className="bg-sky-400" label="Public Holiday" />
       </div>
 
@@ -115,7 +123,7 @@ function MonthGrid({
         let cls = "rounded-sm py-0.5";
         if (status === "APPROVED") cls += " bg-emerald-500 text-white font-medium";
         else if (status === "PENDING") cls += " bg-amber-400 text-black font-medium";
-        else if (status === "REJECTED") cls += " line-through text-muted-foreground";
+        else if (status === "REJECTED") cls += " bg-rose-500 text-white font-medium line-through";
         else if (isHoliday) cls += " bg-sky-400/80 text-white";
         else cls += " text-foreground/70";
 

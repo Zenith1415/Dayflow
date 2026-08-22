@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { requireSession } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { computeComponents, computeDeductions } from "@/lib/domain/payroll";
+import { SalaryReadOnly } from "@/app/(app)/employees/[id]/SalaryPanel";
 
 function initialsFor(name: string) {
   return name
@@ -137,10 +137,10 @@ export default async function ProfilePage() {
 
   const managerName = employee.manager ? `${employee.manager.firstName} ${employee.manager.lastName}` : "—";
   const name = `${employee.firstName} ${employee.lastName}`;
-  const canViewSalary = session.role === "ADMIN";
+  // Everyone may see their OWN pay - this is their own profile. Setting it
+  // stays HR-only; there is no write path from this page at all.
+  const canViewSalary = true;
   const latestSalary = employee.salaryStructures[0] ?? null;
-  const salaryComponents = latestSalary ? computeComponents(Number(latestSalary.monthlyWage ?? 0)) : null;
-  const salaryDeductions = salaryComponents ? computeDeductions(salaryComponents.basic) : null;
 
   return (
     <div className="space-y-6">
@@ -256,56 +256,12 @@ export default async function ProfilePage() {
 
         {canViewSalary ? (
           <TabsContent value="salary-info" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Salary Info</CardTitle>
-                <CardDescription>Your current payroll structure</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-2">
-                {latestSalary ? (
-                  <>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Monthly wage</p>
-                      <p className="mt-1 text-sm font-medium">{new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(latestSalary.monthlyWage ?? 0))}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Basic</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.basic) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">HRA</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.hra) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Standard</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.standard) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Bonus</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.bonus) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">LTA</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.lta) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Fixed</p>
-                      <p className="mt-1 text-sm font-medium">{salaryComponents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryComponents.fixed) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Employee PF</p>
-                      <p className="mt-1 text-sm font-medium">{salaryDeductions ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryDeductions.pfEmployee) : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Professional Tax</p>
-                      <p className="mt-1 text-sm font-medium">{salaryDeductions ? new Intl.NumberFormat("en-US", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(salaryDeductions.professionalTax) : "—"}</p>
-                    </div>
-                  </>
-                ) : (
-                  <div className="md:col-span-2 text-sm text-muted-foreground">No salary record available.</div>
-                )}
-              </CardContent>
-            </Card>
+            <SalaryReadOnly
+              monthlyWage={latestSalary ? Number(latestSalary.monthlyWage ?? 0) : null}
+              effectiveFrom={
+                latestSalary ? latestSalary.effectiveFrom.toISOString().slice(0, 10) : null
+              }
+            />
           </TabsContent>
         ) : null}
 

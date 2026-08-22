@@ -29,13 +29,22 @@ export function RequestDialog({
   isAdmin: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // The "To" field cannot precede "From" - enforced in the picker itself so
+  // the user cannot even choose an invalid range, on top of the server-side
+  // assertValidRange check.
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [state, formAction, pending] = useActionState<TimeOffState, FormData>(
     requestTimeOff,
     null
   );
 
   useEffect(() => {
-    if (state?.success) setOpen(false);
+    if (state?.success) {
+      setOpen(false);
+      setStartDate("");
+      setEndDate("");
+    }
   }, [state]);
 
   return (
@@ -81,11 +90,31 @@ export function RequestDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="startDate">From</Label>
-              <Input id="startDate" name="startDate" type="date" required />
+              <Input
+                id="startDate"
+                name="startDate"
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (endDate && e.target.value && endDate < e.target.value) {
+                    setEndDate(e.target.value);
+                  }
+                }}
+                required
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="endDate">To</Label>
-              <Input id="endDate" name="endDate" type="date" required />
+              <Input
+                id="endDate"
+                name="endDate"
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                required
+              />
             </div>
           </div>
 
