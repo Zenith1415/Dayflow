@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { buildLoginId } from "../src/lib/auth/loginId";
+import { normalizeDate } from "../src/lib/domain/attendance";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const db = new PrismaClient({ adapter });
@@ -118,28 +119,41 @@ async function main() {
     department: "Engineering",
   });
 
-  await db.salaryStructure.create({
-    data: {
-      employeeId: john.employee.id,
-      monthlyWage: 50000,
-      effectiveFrom: new Date("2026-01-01"),
-    },
+  // Re-runnable: the seed is re-run against the shared DB during demo prep, so
+  // every write below is idempotent rather than additive.
+  const existingSalary = await db.salaryStructure.findFirst({
+    where: { employeeId: john.employee.id },
   });
-
-  const year = 2026;
-  for (const emp of [john, priya, rahul]) {
-    await db.leaveAllocation.createMany({
-      data: [
-        { employeeId: emp.employee.id, year, type: "PAID", allocatedDays: 24 },
-        { employeeId: emp.employee.id, year, type: "SICK", allocatedDays: 7 },
-        { employeeId: emp.employee.id, year, type: "UNPAID", allocatedDays: 0 },
-      ],
-      skipDuplicates: true,
+  if (!existingSalary) {
+    await db.salaryStructure.create({
+      data: {
+        employeeId: john.employee.id,
+        monthlyWage: 50000,
+        effectiveFrom: new Date("2026-01-01"),
+      },
     });
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Allocations for every employee in the company, including any created
+  // through the admin UI after the initial seed - otherwise their Time Off
+  // page has no balances to draw down.
+  const year = 2026;
+  const allEmployees = await db.employee.findMany({
+    where: { companyId: company.id },
+    select: { id: true },
+  });
+  await db.leaveAllocation.createMany({
+    data: allEmployees.flatMap((emp) => [
+      { employeeId: emp.id, year, type: "PAID" as const, allocatedDays: 24 },
+      { employeeId: emp.id, year, type: "SICK" as const, allocatedDays: 7 },
+      { employeeId: emp.id, year, type: "UNPAID" as const, allocatedDays: 0 },
+    ]),
+    skipDuplicates: true,
+  });
+
+  // Midnight UTC, not local midnight: Prisma @db.Date truncates to the UTC
+  // calendar day, so local midnight in a UTC+X zone lands on the previous day.
+  const today = normalizeDate(new Date());
   await db.attendanceRecord.upsert({
     where: { employeeId_date: { employeeId: john.employee.id, date: today } },
     update: {},
@@ -152,17 +166,23 @@ async function main() {
     },
   });
 
-  await db.leaveRequest.create({
-    data: {
-      employeeId: priya.employee.id,
-      type: "PAID",
-      startDate: new Date("2026-08-25"),
-      endDate: new Date("2026-08-26"),
-      days: 2,
-      description: "Family function",
-      status: "PENDING",
-    },
+  // One pending request so the admin has something to approve live in the demo.
+  const existingRequest = await db.leaveRequest.findFirst({
+    where: { employeeId: priya.employee.id, status: "PENDING" },
   });
+  if (!existingRequest) {
+    await db.leaveRequest.create({
+      data: {
+        employeeId: priya.employee.id,
+        type: "PAID",
+        startDate: new Date("2026-08-25"),
+        endDate: new Date("2026-08-26"),
+        days: 2,
+        description: "Family function",
+        status: "PENDING",
+      },
+    });
+  }
 
   console.log("Seed complete:");
   console.log(`  Admin  -> loginId=${admin.loginId} password=Admin@123`);
