@@ -89,19 +89,22 @@ export async function logIn(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const identifier = String(formData.get("identifier") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
+   const rawId = formData.get("identifier") || formData.get("email") || formData.get("username");
+  const identifier = String(rawId ?? "").trim();
+  const password = String(formData.get("password") ?? "").trim();
 
   if (!identifier || !password) {
     return { error: "Login ID/email and password are required." };
   }
 
-  const user = await db.user.findFirst({
-    where: {
-      OR: [{ loginId: identifier }, { email: identifier.toLowerCase() }],
-    },
-    include: { employee: true },
-  });
+ const user = await db.user.findFirst({
+  where: {
+    email: identifier.toLowerCase().trim(),
+  },
+  include: {
+    employee: true,
+  },
+});
 
   if (!user) return { error: "Invalid credentials." };
 
