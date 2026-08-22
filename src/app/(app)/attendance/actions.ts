@@ -209,6 +209,10 @@ export interface EmployeeMonthRow {
   extraHours: number;
   status: AttendanceStatus;
   isWorkingDay: boolean;
+  /** A working day later than today: nothing has happened yet, so it is
+   *  neither present nor absent. Without this, the rest of the month renders
+   *  as a wall of ABSENT. */
+  isUpcoming: boolean;
 }
 
 export async function getEmployeeMonthlyAttendanceData(
@@ -345,6 +349,9 @@ export async function getEmployeeMonthlyAttendanceData(
       }
     }
 
+    const todayIso = toISODateString(new Date());
+    const isUpcoming = !rec && dateIso > todayIso;
+
     rows.push({
       dateIso,
       formattedDate,
@@ -355,6 +362,7 @@ export async function getEmployeeMonthlyAttendanceData(
       extraHours,
       status: derivedStatus,
       isWorkingDay: !isWeekend && !isHoliday,
+      isUpcoming,
     });
   }
 

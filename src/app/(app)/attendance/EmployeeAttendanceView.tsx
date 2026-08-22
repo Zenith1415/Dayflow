@@ -18,7 +18,16 @@ const MONTH_NAMES = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ];
 
-function getStatusBadge(status: AttendanceStatus, isWorkingDay: boolean) {
+function getStatusBadge(
+  status: AttendanceStatus,
+  isWorkingDay: boolean,
+  isUpcoming = false
+) {
+  // A future working day has not happened yet - marking it ABSENT made the
+  // rest of the month look like a wall of missed days.
+  if (isUpcoming && isWorkingDay) {
+    return <span className="text-muted-foreground">—</span>;
+  }
   switch (status) {
     case "PRESENT":
       return (
@@ -283,7 +292,7 @@ export function EmployeeAttendanceView({ employeeId }: { employeeId: string }) {
                       {row.extraHours > 0 ? `+${row.extraHours} hrs` : "—"}
                     </TableCell>
                     <TableCell className="text-right">
-                      {getStatusBadge(row.status, row.isWorkingDay)}
+                      {getStatusBadge(row.status, row.isWorkingDay, row.isUpcoming)}
                     </TableCell>
                   </TableRow>
                 ))

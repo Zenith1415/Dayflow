@@ -20,23 +20,46 @@ export default function NewEmployeePage() {
           <CardHeader>
             <CardTitle>Employee created</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Share these credentials with the employee now — they won&apos;t be shown
-              again.
-            </p>
-            <div className="rounded-md border p-3 text-sm">
-              <p>
-                Login ID: <span className="font-mono font-medium">{state.loginId}</span>
+          <CardContent className="space-y-4">
+            {state.mailDelivered ? (
+              <p className="text-sm text-muted-foreground">
+                The login credentials have been emailed to{" "}
+                <span className="font-medium text-foreground">{state.email}</span>.
               </p>
-              <p>
-                Temp password:{" "}
-                <span className="font-mono font-medium">{state.tempPassword}</span>
+            ) : (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p className="font-medium">Not emailed — share these yourself.</p>
+                <p className="mt-1 text-muted-foreground">{state.mailReason}</p>
+              </div>
+            )}
+
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Visible to you only · not shown again
               </p>
+              <div className="rounded-md border p-3 text-sm">
+                <p>
+                  Login ID:{" "}
+                  <span className="font-mono font-medium">{state.loginId}</span>
+                </p>
+                <p>
+                  Temp password:{" "}
+                  <span className="font-mono font-medium">{state.tempPassword}</span>
+                </p>
+              </div>
             </div>
-            <a href="/employees" className={buttonVariants({ className: "w-full" })}>
-              Back to Employees
-            </a>
+
+            <div className="flex gap-2">
+              <a href="/employees" className={buttonVariants({ className: "flex-1" })}>
+                Back to Employees
+              </a>
+              <a
+                href="/employees/new"
+                className={buttonVariants({ variant: "outline", className: "flex-1" })}
+              >
+                Add another
+              </a>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -62,6 +85,14 @@ export default function NewEmployeePage() {
               </div>
             </div>
             <div className="space-y-2">
+              <Label htmlFor="email">Work email</Label>
+              <Input id="email" name="email" type="email" />
+              <p className="text-xs text-muted-foreground">
+                Their Login ID and temporary password are emailed here. Leave blank to
+                hand the credentials over yourself.
+              </p>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="jobPosition">Job position</Label>
               <Input id="jobPosition" name="jobPosition" />
             </div>
@@ -73,7 +104,7 @@ export default function NewEmployeePage() {
               <p className="text-sm text-destructive">{state.error}</p>
             )}
             <Button type="submit" className="w-full" disabled={pending}>
-              {pending ? "Creating..." : "Create employee"}
+              {pending ? "Creating…" : "Create employee"}
             </Button>
           </form>
         </CardContent>

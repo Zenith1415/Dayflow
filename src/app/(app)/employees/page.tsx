@@ -47,9 +47,16 @@ function StatusDot({ status }: { status: DotStatus }) {
 
 export default async function EmployeesPage() {
   const session = await requireSession();
+  const isAdmin = session.role === "ADMIN";
 
+  // An employee has no business browsing the company directory - they should
+  // not be able to see who else works here, who the admins are, or open
+  // anyone's card. Scoped in the QUERY, not hidden in the markup, so the data
+  // never reaches the browser.
   const employees = await db.employee.findMany({
-    where: { companyId: session.companyId },
+    where: isAdmin
+      ? { companyId: session.companyId }
+      : { id: session.employeeId ?? "__none__" },
     include: { user: true },
     orderBy: { firstName: "asc" },
   });
@@ -73,8 +80,10 @@ export default async function EmployeesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Employees</h1>
-        {session.role === "ADMIN" && (
+        <h1 className="text-2xl font-semibold">
+          {isAdmin ? "Employees" : "My Details"}
+        </h1>
+        {isAdmin && (
           <Link href="/employees/new" className={buttonVariants()}>
             New
           </Link>

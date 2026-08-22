@@ -33,12 +33,17 @@ export default async function TimeOffPage() {
   const isAdmin = session.role === "ADMIN";
   const year = new Date().getUTCFullYear();
 
+  // Only an admin files on behalf of someone else, so only an admin needs the
+  // directory. Fetching it for everyone would ship the full staff list to an
+  // employee's browser even though the picker is hidden from them.
   const [companyEmployees, holidays] = await Promise.all([
-    db.employee.findMany({
-      where: { companyId: session.companyId },
-      select: { id: true, firstName: true, lastName: true },
-      orderBy: { firstName: "asc" },
-    }),
+    isAdmin
+      ? db.employee.findMany({
+          where: { companyId: session.companyId },
+          select: { id: true, firstName: true, lastName: true },
+          orderBy: { firstName: "asc" },
+        })
+      : Promise.resolve([]),
     db.publicHoliday.findMany({
       where: { companyId: session.companyId },
       orderBy: { date: "asc" },

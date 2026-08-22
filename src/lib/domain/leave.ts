@@ -10,6 +10,21 @@ export interface LeaveRangeLike {
   endDate: Date | string;
 }
 
+/**
+ * Default yearly balances handed to every new employee. Shared by the seed and
+ * the admin "New employee" flow so an employee created through the UI can file
+ * time off immediately - previously only the seed created these, so anyone
+ * added through the app had no allocation and every request was rejected.
+ */
+export const DEFAULT_LEAVE_ALLOCATIONS: ReadonlyArray<{
+  type: LeaveType;
+  allocatedDays: number;
+}> = [
+  { type: "PAID", allocatedDays: 24 },
+  { type: "SICK", allocatedDays: 7 },
+  { type: "UNPAID", allocatedDays: 0 },
+];
+
 export interface AllocationLike {
   allocatedDays: number;
   usedDays: number;

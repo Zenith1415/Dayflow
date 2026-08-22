@@ -4,6 +4,7 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { buildLoginId } from "../src/lib/auth/loginId";
 import { normalizeDate } from "../src/lib/domain/attendance";
+import { DEFAULT_LEAVE_ALLOCATIONS, eachLeaveDay } from "../src/lib/domain/leave";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const db = new PrismaClient({ adapter });
@@ -151,45 +152,187 @@ async function main() {
     select: { id: true },
   });
   await db.leaveAllocation.createMany({
-    data: allEmployees.flatMap((emp) => [
-      { employeeId: emp.id, year, type: "PAID" as const, allocatedDays: 24 },
-      { employeeId: emp.id, year, type: "SICK" as const, allocatedDays: 7 },
-      { employeeId: emp.id, year, type: "UNPAID" as const, allocatedDays: 0 },
-    ]),
+    data: allEmployees.flatMap((emp) =>
+      DEFAULT_LEAVE_ALLOCATIONS.map((a) => ({
+        employeeId: emp.id,
+        year,
+        type: a.type,
+        allocatedDays: a.allocatedDays,
+      }))
+    ),
     skipDuplicates: true,
   });
 
-  // Midnight UTC, not local midnight: Prisma @db.Date truncates to the UTC
-  // calendar day, so local midnight in a UTC+X zone lands on the previous day.
+  // ---------------------------------------------------------------------
+  // Attendance history
+  //
+  // Nothing is ever written after TODAY - future attendance is nonsense and
+  // it made the demo look broken. We walk the last 30 calendar days, skip
+  // weekends and public holidays, and give each person a different pattern so
+  // the counters, the status dots and payable days all show real variation.
+  // ---------------------------------------------------------------------
   const today = normalizeDate(new Date());
-  await db.attendanceRecord.upsert({
-    where: { employeeId_date: { employeeId: john.employee.id, date: today } },
-    update: {},
-    create: {
-      employeeId: john.employee.id,
-      date: today,
-      checkInAt: new Date(new Date().setHours(9, 15, 0, 0)),
-      status: "PRESENT",
-      source: "SELF",
-    },
+  const holidayRows = await db.publicHoliday.findMany({
+    where: { companyId: company.id },
+    select: { date: true },
   });
+  const holidayKeys = new Set(
+    holidayRows.map((h) => normalizeDate(h.date).toISOString().slice(0, 10))
+  );
 
-  // One pending request so the admin has something to approve live in the demo.
-  const existingRequest = await db.leaveRequest.findFirst({
-    where: { employeeId: priya.employee.id, status: "PENDING" },
-  });
-  if (!existingRequest) {
+  const workdays: Date[] = [];
+  for (let back = 29; back >= 0; back--) {
+    const d = new Date(today.getTime());
+    d.setUTCDate(d.getUTCDate() - back);
+    const dow = d.getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    if (holidayKeys.has(d.toISOString().slice(0, 10))) continue;
+    workdays.push(d);
+  }
+
+  // Local-time construction on purpose: check-in/out are rendered with
+  // toLocaleTimeString, so building them as UTC made a 9am shift display as
+  // 2:35pm in IST. The DATE column stays UTC-normalized; only these
+  // timestamps are wall-clock.
+  function at(day: Date, hours: number, minutes: number) {
+    return new Date(
+      day.getUTCFullYear(),
+      day.getUTCMonth(),
+      day.getUTCDate(),
+      hours,
+      minutes
+    );
+  }
+
+  // index -> what happens that day. Deterministic, so re-seeding is stable.
+  type Pattern = (i: number, isToday: boolean) => "PRESENT" | "HALF_DAY" | "ABSENT" | null;
+
+  const patterns: Array<{ employeeId: string; pattern: Pattern }> = [
+    {
+      // Reliable, and currently checked IN today -> green dot in the grid.
+      employeeId: john.employee.id,
+      pattern: (i, isToday) => (isToday ? "PRESENT" : i % 9 === 4 ? "ABSENT" : "PRESENT"),
+    },
+    {
+      // Mixed record with a couple of half days.
+      employeeId: rahul.employee.id,
+      pattern: (i, isToday) =>
+        isToday ? "PRESENT" : i % 7 === 2 ? "HALF_DAY" : i % 11 === 5 ? "ABSENT" : "PRESENT",
+    },
+    {
+      // Patchier attendance so "Absent" counters are not always zero.
+      employeeId: priya.employee.id,
+      pattern: (i, isToday) => (isToday ? null : i % 5 === 1 ? "ABSENT" : "PRESENT"),
+    },
+    {
+      // HR themself, steady.
+      employeeId: admin.employee.id,
+      pattern: (_i, isToday) => (isToday ? "PRESENT" : "PRESENT"),
+    },
+  ];
+
+  for (const { employeeId, pattern } of patterns) {
+    for (let i = 0; i < workdays.length; i++) {
+      const day = workdays[i];
+      const isToday = day.getTime() === today.getTime();
+      const status = pattern(i, isToday);
+      if (status === null) continue;
+
+      // Never clobber a LEAVE row written by an approval.
+      const existing = await db.attendanceRecord.findUnique({
+        where: { employeeId_date: { employeeId, date: day } },
+      });
+      if (existing && existing.status === "LEAVE") continue;
+
+      let checkInAt: Date | null = null;
+      let checkOutAt: Date | null = null;
+      if (status === "PRESENT") {
+        checkInAt = at(day, 9, i % 3 === 0 ? 5 : 20);
+        // Today's record stays open so the check-out button is live in the demo.
+        checkOutAt = isToday ? null : at(day, 18, i % 4 === 0 ? 35 : 10);
+      } else if (status === "HALF_DAY") {
+        checkInAt = at(day, 9, 30);
+        checkOutAt = isToday ? null : at(day, 13, 45);
+      }
+
+      await db.attendanceRecord.upsert({
+        where: { employeeId_date: { employeeId, date: day } },
+        update: { status, checkInAt, checkOutAt, source: "SELF" },
+        create: { employeeId, date: day, status, checkInAt, checkOutAt, source: "SELF" },
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Leave requests - all dated on or before today, per the same rule.
+  // ---------------------------------------------------------------------
+  function daysAgo(n: number) {
+    const d = new Date(today.getTime());
+    d.setUTCDate(d.getUTCDate() - n);
+    return d;
+  }
+
+  const leaveFixtures = [
+    {
+      employeeId: priya.employee.id,
+      type: "PAID" as const,
+      startDate: daysAgo(12),
+      endDate: daysAgo(11),
+      days: 2,
+      description: "Family function",
+      status: "APPROVED" as const,
+      decidedById: admin.user.id,
+    },
+    {
+      employeeId: rahul.employee.id,
+      type: "SICK" as const,
+      startDate: daysAgo(5),
+      endDate: daysAgo(5),
+      days: 1,
+      description: "Fever",
+      status: "PENDING" as const,
+      decidedById: null,
+    },
+    {
+      employeeId: john.employee.id,
+      type: "UNPAID" as const,
+      startDate: daysAgo(20),
+      endDate: daysAgo(20),
+      days: 1,
+      description: "Personal errand",
+      status: "REJECTED" as const,
+      decidedById: admin.user.id,
+    },
+  ];
+
+  for (const fx of leaveFixtures) {
+    const already = await db.leaveRequest.findFirst({
+      where: { employeeId: fx.employeeId, startDate: fx.startDate, type: fx.type },
+    });
+    if (already) continue;
+
     await db.leaveRequest.create({
       data: {
-        employeeId: priya.employee.id,
-        type: "PAID",
-        startDate: new Date("2026-08-25"),
-        endDate: new Date("2026-08-26"),
-        days: 2,
-        description: "Family function",
-        status: "PENDING",
+        ...fx,
+        decidedAt: fx.status === "PENDING" ? null : daysAgo(1),
       },
     });
+
+    // An approved request must agree with attendance and the balance, exactly
+    // as approveLeave() would have left things.
+    if (fx.status === "APPROVED") {
+      await db.leaveAllocation.updateMany({
+        where: { employeeId: fx.employeeId, year, type: fx.type },
+        data: { usedDays: { increment: fx.days } },
+      });
+      for (const day of eachLeaveDay(fx.startDate, fx.endDate, holidayRows)) {
+        await db.attendanceRecord.upsert({
+          where: { employeeId_date: { employeeId: fx.employeeId, date: day } },
+          update: { status: "LEAVE", source: "SYSTEM", checkInAt: null, checkOutAt: null },
+          create: { employeeId: fx.employeeId, date: day, status: "LEAVE", source: "SYSTEM" },
+        });
+      }
+    }
   }
 
   console.log("Seed complete:");
