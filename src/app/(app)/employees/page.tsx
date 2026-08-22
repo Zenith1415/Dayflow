@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
+import { normalizeDate } from "@/lib/domain/attendance";
 
 function initialsFor(name: string) {
   return name
@@ -14,11 +15,33 @@ function initialsFor(name: string) {
     .toUpperCase();
 }
 
-// Status dot is a placeholder until C (attendance) and D (leave) wire the
-// real contract in cross-stream integration — see CLAUDE.md §4.
-function StatusDot() {
+type DotStatus = "PRESENT" | "ON_LEAVE" | "AWAY";
+
+/**
+ * The C->A and D->A contracts: today's attendance row drives the dot.
+ * A checked-in employee is green, an approved leave (written as a LEAVE row by
+ * approveLeave) shows the plane, and anything else is amber.
+ */
+function StatusDot({ status }: { status: DotStatus }) {
+  if (status === "ON_LEAVE") {
+    return (
+      <span
+        className="absolute right-2 top-2 text-sm leading-none"
+        title="On leave"
+        aria-label="On leave"
+      >
+        ✈️
+      </span>
+    );
+  }
+  const color = status === "PRESENT" ? "bg-emerald-500" : "bg-amber-400";
+  const label = status === "PRESENT" ? "Present" : "Away";
   return (
-    <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-yellow-400" />
+    <span
+      className={`absolute right-2 top-2 h-2.5 w-2.5 rounded-full ${color}`}
+      title={label}
+      aria-label={label}
+    />
   );
 }
 
@@ -30,6 +53,22 @@ export default async function EmployeesPage() {
     include: { user: true },
     orderBy: { firstName: "asc" },
   });
+
+  const today = normalizeDate(new Date());
+  const todaysAttendance = await db.attendanceRecord.findMany({
+    where: { date: today, employeeId: { in: employees.map((e) => e.id) } },
+    select: { employeeId: true, status: true, checkOutAt: true },
+  });
+
+  const statusByEmployee = new Map<string, DotStatus>();
+  for (const record of todaysAttendance) {
+    if (record.status === "LEAVE") {
+      statusByEmployee.set(record.employeeId, "ON_LEAVE");
+    } else if (record.status === "PRESENT" || record.status === "HALF_DAY") {
+      // Still on the clock reads as present; once checked out they are away.
+      statusByEmployee.set(record.employeeId, record.checkOutAt ? "AWAY" : "PRESENT");
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -48,7 +87,7 @@ export default async function EmployeesPage() {
           return (
             <Link key={emp.id} href={`/employees/${emp.id}`}>
               <Card className="relative transition hover:shadow-md">
-                <StatusDot />
+                <StatusDot status={statusByEmployee.get(emp.id) ?? "AWAY"} />
                 <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
                   <Avatar className="h-14 w-14">
                     <AvatarFallback>{initialsFor(name)}</AvatarFallback>
